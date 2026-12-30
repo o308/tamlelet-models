@@ -30,16 +30,23 @@ jobs:
       - name: LiteRT with Qualcomm's SDK
         run: pip install -q ai-edge-litert==2.5.0 ai-edge-litert-sdk-qualcomm==2.5.0
       - name: Compile ahead of time for Snapdragon NPUs
-        run: python aot.py files out SM8650
-      - name: Release
+        # Chips added in this run. Files already in the release are never replaced: the app checks them by SHA-256.
+        env:
+          SOCS: SM8550,SM8750
+        run: python aot.py files out "$SOCS"
+      - name: Release (only files the release does not have yet)
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: whisper-litert-1
+          SOCS: SM8550,SM8750
         run: |
-          cp out/*.tflite files/ 2>/dev/null || true
-          cp out/aot.json files/ 2>/dev/null || true
-          cd files
-          sha256sum *.tflite | tee SHA256SUMS
-          stat -c '%n %s' *.tflite | tee SIZES
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Whisper ivrit (Hebrew) as LiteRT files" --notes "ivrit.ai's Hebrew Whisper large-v3-turbo (Apache 2.0) for LiteRT: GPU, and Snapdragon NPU builds per chip."
-          gh release upload "$TAG" *.tflite SHA256SUMS SIZES $(ls aot.json 2>/dev/null) --clobber
+          have=$(gh release view "$TAG" --json assets -q '.assets[].name')
+          mkdir -p new
+          for f in out/*.tflite; do n=$(basename "$f"); echo "$have" | grep -qx "$n" || mv "$f" new/; done
+          cd new
+          ls -l
+          tag=$(echo "$SOCS" | tr ',' '-')
+          sha256sum *.tflite | tee "SHA256SUMS-$tag"
+          stat -c '%n %s' *.tflite | tee "SIZES-$tag"
+          cp ../out/aot.json "aot-$tag.json"
+          gh release upload "$TAG" *.tflite "SHA256SUMS-$tag" "SIZES-$tag" "aot-$tag.json"
