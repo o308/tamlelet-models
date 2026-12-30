@@ -1,0 +1,44 @@
+name: Publish model files
+
+# Model files arrive as chunks under 100 MB (GitHub's limit per file in git); this joins them,
+# compiles them ahead of time for Snapdragon NPUs with LiteRT, and publishes everything as release
+# assets with their SHA-256.
+on:
+  push:
+    branches: ["staging-*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Free disk
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+      - name: Join chunks
+        run: |
+          mkdir -p files
+          for f in $(ls parts | sed -E 's/\.part[0-9]+$//' | sort -u); do cat parts/$f.part* > files/$f; done
+          ls -l files
+      - name: LiteRT with Qualcomm's SDK
+        run: pip install -q ai-edge-litert==2.5.0 ai-edge-litert-sdk-qualcomm==2.5.0
+      - name: Compile ahead of time for Snapdragon NPUs
+        run: python aot.py files out SM8650
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: whisper-litert-1
+        run: |
+          cp out/*.tflite files/ 2>/dev/null || true
+          cd files
+          sha256sum *.tflite | tee SHA256SUMS
+          stat -c '%n %s' *.tflite | tee SIZES
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Whisper ivrit (Hebrew) as LiteRT files" --notes "ivrit.ai's Hebrew Whisper large-v3-turbo (Apache 2.0) for LiteRT: GPU, and Snapdragon NPU builds per chip."
+          gh release upload "$TAG" *.tflite SHA256SUMS SIZES --clobber
