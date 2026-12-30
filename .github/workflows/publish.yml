@@ -15,6 +15,12 @@ jobs:
   publish:
     runs-on: ubuntu-22.04
     timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every Snapdragon chip LiteRT's Qualcomm compiler supports, one job each, side by side
+        # (SM8650 is already published). From Galaxy S21 (SM8350) to the newest.
+        soc: [SM8350, SM8450, SM8475, SM8550, SM8750, SM8845, SM8850]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -31,14 +37,12 @@ jobs:
         run: pip install -q ai-edge-litert==2.5.0 ai-edge-litert-sdk-qualcomm==2.5.0
       - name: Compile ahead of time for Snapdragon NPUs
         # Chips added in this run. Files already in the release are never replaced: the app checks them by SHA-256.
-        env:
-          SOCS: SM8550,SM8750
-        run: python aot.py files out "$SOCS"
+        run: python aot.py files out "${{ matrix.soc }}"
       - name: Release (only files the release does not have yet)
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: whisper-litert-1
-          SOCS: SM8550,SM8750
+          SOCS: ${{ matrix.soc }}
         run: |
           have=$(gh release view "$TAG" --json assets -q '.assets[].name')
           mkdir -p new
