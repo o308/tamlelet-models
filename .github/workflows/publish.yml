@@ -37,8 +37,9 @@ jobs:
           TAG: whisper-litert-1
         run: |
           cp out/*.tflite files/ 2>/dev/null || true
+          cp out/aot.json files/ 2>/dev/null || true
           cd files
           sha256sum *.tflite | tee SHA256SUMS
           stat -c '%n %s' *.tflite | tee SIZES
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Whisper ivrit (Hebrew) as LiteRT files" --notes "ivrit.ai's Hebrew Whisper large-v3-turbo (Apache 2.0) for LiteRT: GPU, and Snapdragon NPU builds per chip."
-          gh release upload "$TAG" *.tflite SHA256SUMS SIZES --clobber
+          gh release upload "$TAG" *.tflite SHA256SUMS SIZES $(ls aot.json 2>/dev/null) --clobber
